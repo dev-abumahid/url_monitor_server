@@ -1,0 +1,51 @@
+enum NotificationChannelType {
+  EMAIL
+  TELEGRAM
+}
+
+enum DeliveryStatus {
+  SENT
+  FAILED
+}
+
+// Where state changes are sent. Global for the owner (all projects). Stores no
+// secrets: the Telegram bot token lives in TELEGRAM_BOT_TOKEN, email uses SMTP_*.
+model NotificationChannel {
+  id         String                  @id @default(uuid())
+  ownerId    String
+  owner      Account                 @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  type       NotificationChannelType
+  name       String
+  // Email address, or Telegram chat id.
+  target     String
+  isEnabled  Boolean                 @default(true)
+  events     StatusTransition[]      @default([WENT_DOWN, RECOVERED])
+  lastSentAt DateTime?               @db.Timestamptz(3)
+  lastError  String?                 @db.VarChar(500)
+  lastTestAt DateTime?               @db.Timestamptz(3)
+  createdAt  DateTime                @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime                @default(now()) @updatedAt @db.Timestamptz(3)
+
+  deliveries NotificationDelivery[]
+
+  @@index([ownerId])
+}
+
+// One row per event and channel: the outcome of sending it. The unique pair
+// makes sure an event is never delivered twice to the same channel.
+model NotificationDelivery {
+  id        String              @id @default(uuid())
+  channelId String
+  channel   NotificationChannel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  eventId   String
+  event     StatusEvent         @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  status    DeliveryStatus
+  attempts  Int                 @default(0)
+  error     String?             @db.VarChar(500)
+  sentAt    DateTime?           @db.Timestamptz(3)
+  createdAt DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime            @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@unique([eventId, channelId])
+  @@index([channelId, createdAt(sort: Desc)])
+}

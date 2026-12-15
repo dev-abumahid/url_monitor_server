@@ -1,0 +1,11 @@
+{
+  // The build only compiles `src`, so the test suite is type checked with its
+  // own config (`npm run check:tests`) instead of ending up in `dist/`.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["src/**/*", "tests/**/*", "vitest.config.ts"]
+}

@@ -1,0 +1,13 @@
+node_modules
+npm-debug.log
+Dockerfile
+.git
+.gitignore
+README.md
+.env
+dist
+docker-compose.yml
+tests
+vitest.config.ts
+tsconfig.test.json
+coverage

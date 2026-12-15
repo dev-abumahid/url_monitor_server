@@ -1,0 +1,21 @@
+enum ROLE {
+  ADMIN
+  USER
+}
+
+model Account {
+  id String @id @default(uuid())
+
+  email             String   @unique
+  password          String?
+  role              ROLE     @default(USER)
+  isDeleted         Boolean  @default(false)
+  // Kept for compatibility with existing rows; sign-in no longer requires it.
+  isAccountVerified Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  profile              Profile?
+  projects             Project[]
+  notificationChannels NotificationChannel[]
+}

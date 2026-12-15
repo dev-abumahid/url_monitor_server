@@ -1,0 +1,7 @@
+// Small key/value store for values every replica must agree on, such as the
+// time of the last scheduler tick.
+model SystemState {
+  key       String    @id
+  value     DateTime? @db.Timestamptz(3)
+  updatedAt DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+}

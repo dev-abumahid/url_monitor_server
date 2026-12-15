@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: url_monitor_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: server_db
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d server_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - url_monitor_net
+
+  url_monitor_server:
+    image: techzaa/url_monitor_server:latest
+    container_name: url_monitor_server
+    restart: always
+    env_file:
+      - .env
+    environment:
+      # Inside compose, 'localhost' points to the server container itself,
+      # so override DATABASE_URL to reach the postgres service by name.
+      # Local dev outside Docker still uses localhost via .env.
+      DATABASE_URL: 'postgresql://postgres:postgres123@postgres:5432/server_db?sslmode=disable'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - '9000:5000'
+    networks:
+      - url_monitor_net
+
+  url_monitor_client:
+    image: techzaa/url_monitor_client:latest
+    container_name: url_monitor_client
+    restart: always
+    env_file:
+      - .env
+    ports:
+      - '9001:80'
+    networks:
+      - url_monitor_net
+
+volumes:
+  postgres_data:
+
+networks:
+  url_monitor_net:
+    name: url_monitor_net
+    driver: bridge
+

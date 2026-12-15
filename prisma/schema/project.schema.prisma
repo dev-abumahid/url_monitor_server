@@ -1,0 +1,143 @@
+enum ProjectStatus {
+  UP
+  DOWN
+  UNKNOWN
+  // Failed recently, but fewer than FAILURE_THRESHOLD times in a row.
+  DEGRADED
+}
+
+enum CheckTarget {
+  HEALTH
+  LIVE
+}
+
+enum StatusTransition {
+  WENT_DOWN
+  RECOVERED
+}
+
+enum CheckStatus {
+  UP
+  DOWN
+}
+
+enum HttpMethod {
+  GET
+  HEAD
+  POST
+}
+
+enum CheckTrigger {
+  SCHEDULED
+  MANUAL
+}
+
+enum CheckErrorType {
+  TIMEOUT
+  DNS
+  CONNECTION_REFUSED
+  TLS
+  UNEXPECTED_STATUS
+  BODY_MISMATCH
+  BLOCKED_TARGET
+  UNKNOWN
+}
+
+model Project {
+  id      String  @id @default(uuid())
+  ownerId String
+  owner   Account @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  name                  String
+  liveUrl               String     @db.VarChar(2048)
+  healthCheckUrl        String     @db.VarChar(2048)
+  method                HttpMethod @default(GET)
+  expectedStatusCode    Int        @default(200)
+  intervalMinutes       Int        @default(20)
+  timeoutMs             Int        @default(10000)
+  // Phase 2: response body validation.
+  expectedResponseField String?
+  expectedResponseValue String?
+
+  // Written by the health-check worker only.
+  status              ProjectStatus @default(UNKNOWN)
+  lastStatusCode      Int?
+  responseTimeMs      Int?
+  lastErrorMessage    String?       @db.VarChar(500)
+  lastCheckedAt       DateTime?     @db.Timestamptz(3)
+  nextCheckAt         DateTime?     @default(now()) @db.Timestamptz(3)
+  lastUpAt            DateTime?     @db.Timestamptz(3)
+  lastDownAt          DateTime?     @db.Timestamptz(3)
+  consecutiveFailures Int           @default(0)
+  totalChecks         Int           @default(0)
+  successfulChecks    Int           @default(0)
+  failedChecks        Int           @default(0)
+
+  isActive Boolean @default(true)
+
+  // Phase 2 (D-4): optional second target. Its own status, never the main one.
+
+  monitorLiveUrl Boolean @default(false)
+
+  liveStatus ProjectStatus @default(UNKNOWN)
+
+  liveStatusCode Int?
+
+  liveResponseTimeMs Int?
+
+  liveLastErrorMessage String? @db.VarChar(500)
+
+  liveLastCheckedAt DateTime? @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt         DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  checks MonitoringCheck[]
+  events StatusEvent[]
+
+  @@unique([ownerId, name])
+  @@index([isActive, nextCheckAt])
+  @@index([ownerId])
+}
+
+model MonitoringCheck {
+  id        String  @id @default(uuid())
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  status         CheckStatus
+  statusCode     Int?
+  responseTimeMs Int?
+  errorType      CheckErrorType?
+  errorMessage   String?         @db.VarChar(500)
+  trigger        CheckTrigger
+  // HEALTH (the health check URL) or LIVE (the live URL, when monitored).
+  target         CheckTarget     @default(HEALTH)
+  checkedAt      DateTime        @default(now()) @db.Timestamptz(3)
+  // pg-boss job id of a scheduled check. Unique, so a retried job can never
+  // record a second row. Null for manual checks.
+  jobId          String?         @unique
+
+  event StatusEvent?
+
+  @@index([projectId, checkedAt(sort: Desc)])
+  // Retention cleanup deletes by age across all projects.
+  @@index([checkedAt])
+}
+
+// A change of project state caused by a check: DOWN started, or ended. Written in
+// the same transaction as the check; removed with it by the retention cleanup.
+model StatusEvent {
+  id         String           @id @default(uuid())
+  projectId  String
+  project    Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  checkId    String           @unique
+  check      MonitoringCheck  @relation(fields: [checkId], references: [id], onDelete: Cascade)
+  transition StatusTransition
+  fromStatus ProjectStatus
+  toStatus   ProjectStatus
+  occurredAt DateTime         @default(now()) @db.Timestamptz(3)
+
+  deliveries NotificationDelivery[]
+
+  @@index([projectId, occurredAt(sort: Desc)])
+}
